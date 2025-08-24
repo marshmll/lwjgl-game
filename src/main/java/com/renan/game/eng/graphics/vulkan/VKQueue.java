@@ -1,0 +1,64 @@
+package com.renan.game.eng.graphics.vulkan;
+
+import org.lwjgl.PointerBuffer;
+import org.lwjgl.system.MemoryStack;
+import org.lwjgl.vulkan.VkQueue;
+import org.lwjgl.vulkan.VkQueueFamilyProperties;
+import org.tinylog.Logger;
+
+import static org.lwjgl.vulkan.VK13.*;
+
+public class VKQueue {
+    private final int queueFamilyIndex;
+    private final VkQueue vkQueue;
+
+    public VKQueue(VKContext vkCtx, int queueFamilyIndex, int queueIndex) {
+        Logger.debug("Creating queue");
+
+        this.queueFamilyIndex = queueFamilyIndex;
+        try (var stack = MemoryStack.stackPush()) {
+            PointerBuffer pQueue = stack.mallocPointer(1);
+            vkGetDeviceQueue(vkCtx.getDevice().getVkDevice(), queueFamilyIndex, queueIndex, pQueue);
+            long queue = pQueue.get(0);
+            vkQueue = new VkQueue(queue, vkCtx.getDevice().getVkDevice());
+        }
+    }
+
+    public int getQueueFamilyIndex() {
+        return queueFamilyIndex;
+    }
+
+    public VkQueue getVkQueue() {
+        return vkQueue;
+    }
+
+    public void waitIdle() {
+        vkQueueWaitIdle(vkQueue);
+    }
+
+    public static class GraphicsQueue extends VKQueue {
+
+        public GraphicsQueue(VKContext vkCtx, int queueIndex) {
+            super(vkCtx, getGraphicsQueueFamilyIndex(vkCtx), queueIndex);
+        }
+
+        private static int getGraphicsQueueFamilyIndex(VKContext vkCtx) {
+            int index = -1;
+            var queuePropsBuff = vkCtx.getPhysDevice().getVkQueueFamilyProps();
+            int numQueuesFamilies = queuePropsBuff.capacity();
+            for (int i = 0; i < numQueuesFamilies; i++) {
+                VkQueueFamilyProperties props = queuePropsBuff.get(i);
+                boolean graphicsQueue = (props.queueFlags() & VK_QUEUE_GRAPHICS_BIT) != 0;
+                if (graphicsQueue) {
+                    index = i;
+                    break;
+                }
+            }
+
+            if (index < 0) {
+                throw new RuntimeException("Failed to get graphics Queue family index");
+            }
+            return index;
+        }
+    }
+}
